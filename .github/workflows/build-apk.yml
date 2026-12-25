@@ -27,6 +27,8 @@ jobs:
       - name: Initialize Android project files
         run: |
           flutter create --org com.shopguard --project-name shopguard_ai --platforms=android .
+          sed -i 's/8\.1\.0/8.1.4/g' android/settings.gradle android/build.gradle 2>/dev/null || true
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
           flutter pub get
 
       - name: Build release APK
