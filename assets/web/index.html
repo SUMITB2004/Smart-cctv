@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ShopGuard AI — Mobile CCTV Companion</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: { 50: '#eef2ff', 500: '#4f46e5', 600: '#4338ca', 700: '#3730a3' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: #0f172a; }
+    .scanline {
+      background: linear-gradient(to bottom, transparent 50%, rgba(15,23,42,0.18) 50%);
+      background-size: 100% 4px;
+    }
+    .pulse-dot { animation: pulseDot 1.8s infinite; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.92); }
+    }
+    .cam-noise {
+      background: radial-gradient(circle at 25% 30%, #334155 0%, #1e293b 45%, #0f172a 100%);
+    }
+    .cam-aisle {
+      background: radial-gradient(circle at 65% 40%, #2b3b4e 0%, #172032 50%, #0b1120 100%);
+    }
+    .cam-counter {
+      background: radial-gradient(circle at 40% 25%, #374151 0%, #1f2937 50%, #0f172a 100%);
+    }
+    .cam-back {
+      background: radial-gradient(circle at 50% 50%, #262f3f 0%, #111827 65%, #090d16 100%);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="text-slate-100 min-h-screen flex justify-center">
+  <!-- App Shell (Mobile-First Container) -->
+  <div class="w-full max-w-md md:max-w-lg lg:max-w-xl bg-slate-950 min-h-screen flex flex-col relative shadow-2xl border-x border-slate-800/80">
+
+    <!-- Top App Bar -->
+    <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800/80 px-4 py-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-4 h-4 text-white"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h1 class="text-sm font-semibold tracking-tight truncate">ShopGuard AI</h1>
+              <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">DEMO</span>
+            </div>
+            <p class="text-[11px] text-slate-400 truncate">Main Retail Store · Edge Node #1</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="toggleNetworkBtn" class="flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-full border transition bg-emerald-500/10 text-emerald-300 border-emerald-500/30" title="Simulate ISP Disconnect / Reconnect">
+            <span id="networkDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+            <span id="networkLabel">Edge Online</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Offline Queue Banner (Shown when simulated offline) -->
+    <div id="offlineBanner" class="hidden bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 text-xs text-amber-200 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <i data-lucide="wifi-off" class="w-4 h-4 shrink-0 text-amber-300"></i>
+        <span class="truncate">Internet offline · Local AI active · <strong id="queuedCount">0</strong> queued</span>
+      </div>
+      <button id="reconnectNowBtn" class="text-[11px] font-semibold underline shrink-0 hover:text-white">Sync</button>
+    </div>
+
+    <!-- Main Scrollable View Area -->
+    <main id="appMain" class="flex-1 overflow-y-auto pb-24 px-4 pt-4 space-y-4">
+      <!-- Views are rendered dynamically into here -->
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="fixed bottom-0 z-30 w-full max-w-md md:max-w-lg lg:max-w-xl bg-slate-950/95 backdrop-blur border-t border-slate-800/80 px-2 py-1.5">
+      <div class="grid grid-cols-5 gap-1">
+        <button data-tab="live" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-indigo-400 transition">
+          <i data-lucide="video" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">Live</span>
+        </button>
+        <button data-tab="activity" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="clock" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">Activity</span>
+        </button>
+        <button data-tab="stats" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">Stats</span>
+        </button>
+        <button data-tab="alerts" class="nav-btn relative flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="bell" class="w-5 h-5"></i>
+          <span id="alertBadge" class="absolute top-1 right-3 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">2</span>
+          <span class="text-[10px] font-medium">Alerts</span>
+        </button>
+        <button data-tab="cameras" class="nav-btn flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-slate-400 hover:text-slate-200 transition">
+          <i data-lucide="cctv" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">Cameras</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Recording Seek Playback Modal -->
+    <div id="playbackModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+          <div class="min-w-0">
+            <h3 class="text-sm font-semibold truncate">Original DVR Recording Playback</h3>
+            <p id="pbSubtitle" class="text-[11px] text-slate-400 truncate">Segment lookup</p>
+          </div>
+          <button id="closePlaybackBtn" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Simulated Player Frame -->
+        <div class="relative aspect-video bg-slate-950 cam-noise scanline flex flex-col justify-between p-3 overflow-hidden">
+          <div class="flex items-center justify-between">
+            <span class="px-2 py-0.5 rounded bg-indigo-600/80 text-[10px] font-semibold tracking-wide flex items-center gap-1">
+              <i data-lucide="hard-drive" class="w-3 h-3"></i> DVR ORIGINAL
+            </span>
+            <span id="pbTimecode" class="text-[11px] font-mono bg-black/60 px-2 py-0.5 rounded text-emerald-300">00:00:00</span>
+          </div>
+
+          <div class="my-auto flex flex-col items-center gap-2 text-center">
+            <div class="w-12 h-12 rounded-full bg-white/10 border border-white/20 flex items-center justify-center">
+              <i id="pbPlayIcon" data-lucide="pause" class="w-5 h-5 text-white"></i>
+            </div>
+            <p id="pbEventCaption" class="text-xs font-medium text-white bg-black/50 px-2.5 py-1 rounded-full">Auto-seeked to timestamp (5s pre-roll)</p>
+          </div>
+
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-300 bg-black/50 px-2 py-1 rounded">
+            <span id="pbRefPath" class="truncate">dvr://ch1/2026-12-25_14-00.mp4</span>
+            <span id="pbDrift" class="text-emerald-300 shrink-0 ml-2">Drift +0ms</span>
+          </div>
+        </div>
+
+        <!-- Seek Timeline & Controls -->
+        <div class="p-4 space-y-3">
+          <div class="space-y-1">
+            <input id="pbScrubber" type="range" min="0" max="100" value="35" class="w-full accent-indigo-500 cursor-pointer">
+            <div class="flex justify-between text-[10px] font-mono text-slate-400">
+              <span id="pbSegStart">14:00:00</span>
+              <span id="pbTargetMarker" class="text-indigo-300 font-semibold">Target: 14:22:18</span>
+              <span id="pbSegEnd">15:00:00</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <button id="pbTogglePlayBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium flex items-center gap-1.5">
+                <i data-lucide="pause" class="w-3.5 h-3.5"></i> <span id="pbPlayText">Pause</span>
+              </button>
+              <button id="pbJumpTargetBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200">
+                Jump -5s
+              </button>
+            </div>
+            <span class="text-[10px] text-slate-400">No duplicate clip stored</span>
+          </div>
+
+          <div class="rounded-lg bg-slate-800/60 border border-slate-700/60 p-2.5 text-[11px] text-slate-300 space-y-1">
+            <div class="flex justify-between"><span class="text-slate-400">Storage Source</span><span class="font-medium">Central DVR HDD (Single Copy)</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Access Method</span><span class="font-mono text-[10px] text-indigo-300">Signed HLS Proxy</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Status</span><span id="pbStatusText" class="text-emerald-300 font-medium">Available (Retained 28 days)</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add Camera Modal -->
+    <div id="addCameraModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+          <h3 class="text-sm font-semibold">Add CCTV Camera / DVR Channel</h3>
+          <button id="closeAddCamBtn" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <form id="addCameraForm" class="p-4 space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Camera Name</label>
+            <input id="camNameInput" required placeholder="e.g., Side Entrance" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Integration Type</label>
+              <select id="camTypeInput" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+                <option value="ONVIF">ONVIF Camera</option>
+                <option value="RTSP">IP / RTSP Camera</option>
+                <option value="DVR Channel">Analog via DVR</option>
+                <option value="NVR Channel">IP via NVR</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Channel #</label>
+              <input id="camChannelInput" type="number" min="1" max="32" value="5" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">LAN Host / Stream Endpoint</label>
+            <input id="camHostInput" required value="192.168.10.24" placeholder="192.168.10.x or RTSP URI" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-slate-100 font-mono text-[11px] focus:outline-none focus:border-indigo-500">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Stream Profile</label>
+              <select id="camProfileInput" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+                <option value="Sub-stream 720p · 8 FPS">Sub-stream 720p · 8 FPS</option>
+                <option value="Sub-stream 480p · 10 FPS">Sub-stream 480p · 10 FPS</option>
+                <option value="Main 1080p · 15 FPS">Main 1080p · 15 FPS</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Username</label>
+              <input id="camUserInput" value="admin" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2 text-slate-100 focus:outline-none focus:border-indigo-500">
+            </div>
+          </div>
+
+          <div id="testResultBox" class="hidden rounded-lg p-2.5 text-[11px] border"></div>
+
+          <div class="flex items-center justify-between pt-2">
+            <button type="button" id="testCamBtn" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-medium flex items-center gap-1.5">
+              <i data-lucide="activity" class="w-3.5 h-3.5"></i> Test Connection
+            </button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold text-white">
+              Save Camera
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastStack" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-4 space-y-2 pointer-events-none"></div>
+  </div>
+
+  <script>
+    // ---------------------------------------------------------
+    // Application State (Simulated Edge/Cloud Backend in Memory)
+    // ---------------------------------------------------------
+    const state = {
+      activeTab: 'live',
+      securityMode: 'DISARMED', // DISARMED | ARMED | NIGHT
+      edgeOnline: true,
+      queuedEvents: 0,
+      occupancy: 14,
+      peakOccupancy: 38,
+      peakHour: '18:00',
+      todayVisitors: 164,
+      avgDwellMin: 11.4,
+      selectedCamId: null,
+      activityFilter: 'all',
+      activitySearch: '',
+      nextTrackSeq: 1094,
+      cameras: [
+        {
+          id: 'cam-1',
+          name: 'Main Entrance',
+          type: 'ONVIF',
+          channel: 1,
+          host: '192.168.10.11',
+          stream: 'Sub-stream 720p · 8 FPS',
+          status: 'online',
+          clockDriftMs: 120,
+          fps: 8,
+          cssClass: 'cam-noise',
+          peopleVisible: 3
+        },
+        {
+          id: 'cam-2',
+          name: 'Checkout Counter',
+          type: 'DVR Channel',
+          channel: 2,
+          host: '192.168.10.10 (Ch 2)',
+          stream: 'Sub-stream 480p · 10 FPS',
+          status: 'online',
+          clockDriftMs: -340,
+          fps: 10,
+          cssClass: 'cam-counter',
+          peopleVisible: 4
+        },
+        {
+          id: 'cam-3',
+          name: 'Aisle 2 (Electronics)',
+          type: 'RTSP',
+          channel: 3,
+          host: '192.168.10.13',
+          stream: 'Sub-stream 720p · 6 FPS',
+          status: 'online',
+          clockDriftMs: 45,
+          fps: 6,
+          cssClass: 'cam-aisle',
+          peopleVisible: 5
+        },
+        {
+          id: 'cam-4',
+          name: 'Stockroom Door',
+          type: 'DVR Channel',
+          channel: 4,
+          host: '192.168.10.10 (Ch 4)',
+          stream: 'Sub-stream 480p · 6 FPS',
+          status: 'degraded',
+          clockDriftMs: 890,
+          fps: 3,
+          cssClass: 'cam-back',
+          peopleVisible: 0
+        }
+      ],
+      events: [
+        {
+          uuid: 'evt-908',
+          trackId: 'TRK-1093',
+          cameraId: 'cam-1',
+          cameraName: 'Main Entrance',
+          type: 'entry',
+          label: 'Customer Entered',
+          entryTime: '15:21:08',
+          exitTime: null,
+          durationSec: null,
+          confidence: 0.96,
+          segmentRef: 'dvr://ch1/2026-12-25_15-00.mp4',
+          segStart: '15:00:00',
+          segEnd: '16:00:00',
+          offsetPct: 35,
+          expired: false,
+          queued: false
+        },
+        {
+          uuid: 'evt-907',
+          trackId: 'TRK-1089',
+          cameraId: 'cam-2',
+          cameraName: 'Checkout Counter',
+          type: 'registered',
+          label: 'Registered Staff · R. Sharma',
+          entryTime: '15:14:42',
+          exitTime: '15:19:15',
+          durationSec: 273,
+          confidence: 0.94,
+          segmentRef: 'dvr://ch2/2026-12-25_15-00.mp4',
+          segStart: '15:00:00',
+          segEnd: '16:00:00',
+          offsetPct: 24,
+          expired: false,
+          queued: false
+        },
+        {
+          uuid: 'evt-906',
+          trackId: 'TRK-1085',
+          cameraId: 'cam-1',
+          cameraName: 'Main Entrance',
+          type: 'completed',
+          label: 'Customer Visit',
+          entryTime: '14:52:10',
+          exitTime: '15:09:44',
+          durationSec: 1054,
+          confidence: 0.92,
+          segmentRef: 'dvr://ch1/2026-12-25_14-00.mp4',
+          segStart: '14:00:00',
+          segEnd: '15:00:00',
+          offsetPct: 87,
+          expired: false,
+          queued: false
+        },
+        {
+          uuid: 'evt-905',
+          trackId: 'TRK-1081',
+          cameraId: 'cam-4',
+          cameraName: 'Stockroom Door',
+          type: 'intrusion',
+          label: 'After-Hours Motion Alert',
+          entryTime: '02:18:33',
+          exitTime: '02:19:02',
+          durationSec: 29,
+          confidence: 0.89,
+          segmentRef: 'dvr://ch4/2026-12-25_02-00.mp4',
+          segStart: '02:00:00',
+          segEnd: '03:00:00',
+          offsetPct: 31,
+          expired: false,
+          queued: false
+        },
+        {
+          uuid: 'evt-904',
+          trackId: 'TRK-1074',
+          cameraId: 'cam-3',
+          cameraName: 'Aisle 2 (Electronics)',
+          type: 'completed',
+          label: 'Customer Visit',
+          entryTime: '13:40:12',
+          exitTime: '13:48:55',
+          durationSec: 523,
+          confidence: 0.91,
+          segmentRef: 'dvr://ch3/2026-12-25_13-00.mp4',
+          segStart: '13:00:00',
+          segEnd: '14:00:00',
+          offsetPct: 67,
+          expired: false,
+          queued: false
+        }
+      ],
+      alerts: [
+        {
+          id: 'al-1',
+          severity: 'high',
+          title: 'After-Hours Intrusion Detected',
+          detail: 'Stockroom Door · 02:18:33 · Track TRK-1081',
+          time: '02:18',
+          eventUuid: 'evt-905',
+          read: false
+        },
+        {
+          id: 'al-2',
+          severity: 'medium',
+          title: 'Camera Degraded (Low FPS)',
+          detail: 'Stockroom Door (DVR Ch 4) dropped to 3 FPS · Drift +890ms',
+          time: '15:04',
+          eventUuid: null,
+          read: false
+        },
+        {
+          id: 'al-3',
+          severity: 'info',
+          title: 'Registered Person Identified',
+          detail: 'R. Sharma entered Checkout Counter · 15:14:42',
+          time: '15:14',
+          eventUuid: 'evt-907',
+          read: true
+        }
+      ],
+      hourlyCrowd: [
+        { hour: '09', count: 6 },
+        { hour: '10', count: 14 },
+        { hour: '11', count: 22 },
+        { hour: '12', count: 27 },
+        { hour: '13', count: 19 },
+        { hour: '14', count: 24 },
+        { hour: '15', count: 18 },
+        { hour: '16', count: 29 },
+        { hour: '17', count: 33 },
+        { hour: '18', count: 38 },
+        { hour: '19', count: 31 },
+        { hour: '20', count: 16 }
+      ]
+    };
+
+    let crowdChartInstance = null;
+    let playbackTimer = null;
+    let playbackPlaying = true;
+    let currentPlaybackEvent = null;
+
+    // ---------------------------------------------------------
+    // Utilities
+    // ---------------------------------------------------------
+    function formatDuration(sec) {
+      if (sec == null) return 'Active';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+    }
+
+    function nowTimeStr() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 8);
+    }
+
+    function showToast(title, body, tone = 'indigo') {
+      const stack = document.getElementById('toastStack');
+      const colors = {
+        indigo: 'bg-slate-900 border-indigo-500/60 text-indigo-100',
+        rose: 'bg-rose-950/95 border-rose-500/70 text-rose-100',
+        emerald: 'bg-emerald-950/95 border-emerald-500/70 text-emerald-100',
+        amber: 'bg-amber-950/95 border-amber-500/70 text-amber-100'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border rounded-xl px-3.5 py-2.5 shadow-xl text-xs transition-all duration-300 ${colors[tone] || colors.indigo}`;
+      el.innerHTML = `<div class="font-semibold">${title}</div><div class="text-[11px] opacity-85 mt-0.5">${body}</div>`;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function updateAlertBadge() {
+      const unread = state.alerts.filter(a => !a.read).length;
+      const badge = document.getElementById('alertBadge');
+      if (unread > 0) {
+        badge.textContent = unread;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function updateNetworkUI() {
+      const btn = document.getElementById('toggleNetworkBtn');
+      const dot = document.getElementById('networkDot');
+      const label = document.getElementById('networkLabel');
+      const banner = document.getElementById('offlineBanner');
+      const queuedEl = document.getElementById('queuedCount');
+
+      if (state.edgeOnline) {
+        btn.className = 'flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-full border transition bg-emerald-500/10 text-emerald-300 border-emerald-500/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot';
+        label.textContent = 'Edge Online';
+        banner.classList.add('hidden');
+      } else {
+        btn.className = 'flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1.5 rounded-full border transition bg-amber-500/15 text-amber-300 border-amber-500/40';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        label.textContent = 'Offline Queue';
+        banner.classList.remove('hidden');
+        queuedEl.textContent = state.queuedEvents;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Event Simulation Actions
+    // ---------------------------------------------------------
+    function simulateEntry() {
+      const t = nowTimeStr();
+      const trackId = `TRK-${state.nextTrackSeq++}`;
+      const isIntrusion = state.securityMode !== 'DISARMED';
+      state.occupancy += 1;
+      state.todayVisitors += 1;
+      if (state.occupancy > state.peakOccupancy) state.peakOccupancy = state.occupancy;
+
+      const evt = {
+        uuid: `evt-${Date.now()}`,
+        trackId,
+        cameraId: 'cam-1',
+        cameraName: 'Main Entrance',
+        type: isIntrusion ? 'intrusion' : 'entry',
+        label: isIntrusion ? 'Intrusion Detected (Armed)' : 'Customer Entered',
+        entryTime: t,
+        exitTime: null,
+        durationSec: null,
+        confidence: 0.95,
+        segmentRef: 'dvr://ch1/2026-12-25_15-00.mp4',
+        segStart: '15:00:00',
+        segEnd: '16:00:00',
+        offsetPct: Math.min(95, Math.max(5, Math.round((new Date().getMinutes() / 60) * 100))),
+        expired: false,
+        queued: !state.edgeOnline
+      };
+
+      state.events.unshift(evt);
+      if (!state.edgeOnline) {
+        state.queuedEvents += 1;
+        updateNetworkUI();
+      }
+
+      if (isIntrusion) {
+        state.alerts.unshift({
+          id: `al-${Date.now()}`,
+          severity: 'high',
+          title: 'Security Alert · Person Detected',
+          detail: `Main Entrance · ${t} · Mode: ${state.securityMode}`,
+          time: t.slice(0, 5),
+          eventUuid: evt.uuid,
+          read: false
+        });
+        updateAlertBadge();
+        showToast('Push Alert: Intrusion Detected', `Main Entrance (${state.securityMode}) · ${trackId}`, 'rose');
+      } else {
+        showToast(state.edgeOnline ? 'Customer Entry Logged' : 'Queued Locally (Offline)', `${trackId} at ${t} · Occupancy: ${state.occupancy}`, state.edgeOnline ? 'emerald' : 'amber');
+      }
+      renderCurrentTab();
+    }
+
+    function simulateExit() {
+      const activeEvt = state.events.find(e => e.exitTime === null && (e.type === 'entry' || e.type === 'intrusion'));
+      if (state.occupancy > 0) state.occupancy -= 1;
+      const t = nowTimeStr();
+      if (activeEvt) {
+        activeEvt.exitTime = t;
+        activeEvt.type = activeEvt.type === 'intrusion' ? 'intrusion' : 'completed';
+        activeEvt.label = activeEvt.type === 'intrusion' ? 'After-Hours Motion Alert' : 'Customer Visit';
+        activeEvt.durationSec = Math.floor(Math.random() * 480) + 95;
+        showToast('Customer Exit Logged', `${activeEvt.trackId} · Duration ${formatDuration(activeEvt.durationSec)}`, 'indigo');
+      } else {
+        showToast('Occupancy Updated', `Store count is now ${state.occupancy}`, 'indigo');
+      }
+      renderCurrentTab();
+    }
+
+    function syncQueuedEvents() {
+      const count = state.queuedEvents;
+      state.edgeOnline = true;
+      state.queuedEvents = 0;
+      state.events.forEach(e => e.queued = false);
+      updateNetworkUI();
+      showToast('Back online · Queue Synced', count > 0 ? `Flushed ${count} local event(s) cleanly.` : 'All edge events are up to date.', 'emerald');
+      renderCurrentTab();
+    }
+
+    // ---------------------------------------------------------
+    // Rendering Views
+    // ---------------------------------------------------------
+    function renderLiveView() {
+      const expanded = state.selectedCamId ? state.cameras.find(c => c.id === state.selectedCamId) : null;
+      const modeBtnClass = (m) => {
+        if (state.securityMode === m) {
+          if (m === 'ARMED') return 'bg-rose-600 text-white shadow';
+          if (m === 'NIGHT') return 'bg-amber-600 text-white shadow';
+          return 'bg-emerald-600 text-white shadow';
+        }
+        return 'text-slate-400 hover:text-slate-200';
+      };
+
+      const camGridHtml = expanded ? `
+        <div class="rounded-2xl overflow-hidden border border-slate-700 bg-slate-900">
+          <div class="relative aspect-video ${expanded.cssClass} scanline p-3 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5 bg-black/60 px-2 py-0.5 rounded text-[11px] font-medium">
+                <span class="w-1.5 h-1.5 rounded-full ${expanded.status === 'online' ? 'bg-emerald-400 pulse-dot' : 'bg-amber-400'}"></span>
+                <span>${expanded.name} · LIVE</span>
+              </div>
+              <button id="collapseCamBtn" class="bg-black/60 hover:bg-black/80 px-2 py-1 rounded text-[10px] font-medium flex items-center gap-1">
+                <i data-lucide="minimize-2" class="w-3 h-3"></i> Grid
+              </button>
+            </div>
+            <div class="border border-emerald-400/50 rounded-lg px-2 py-1 w-fit self-center text-[10px] font-mono text-emerald-300 bg-emerald-500/10">
+              AI Tripwire Active · ${expanded.peopleVisible} tracked
+            </div>
+            <div class="flex items-center justify-between text-[10px] font-mono text-slate-300 bg-black/55 px-2 py-1 rounded">
+              <span>${expanded.type} · Ch ${expanded.channel} · ${expanded.fps} FPS</span>
+              <span class="live-clock">${nowTimeStr()}</span>
+            </div>
+          </div>
+          <div class="p-3 flex items-center justify-between text-xs">
+            <span class="text-slate-400">${expanded.host}</span>
+            <span class="text-[11px] font-mono ${Math.abs(expanded.clockDriftMs) > 500 ? 'text-amber-300' : 'text-emerald-300'}">NTP Drift: ${expanded.clockDriftMs > 0 ? '+' : ''}${expanded.clockDriftMs}ms</span>
+          </div>
+        </div>
+      ` : `
+        <div class="grid grid-cols-2 gap-2.5">
+          ${state.cameras.map(cam => `
+            <button data-cam-id="${cam.id}" class="cam-tile group text-left rounded-xl overflow-hidden border border-slate-800 hover:border-indigo-500/70 bg-slate-900 transition">
+              <div class="relative aspect-video ${cam.cssClass} scanline p-2 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="w-1.5 h-1.5 rounded-full ${cam.status === 'online' ? 'bg-emerald-400 pulse-dot' : 'bg-amber-400'}"></span>
+                  <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/60 text-slate-200">${cam.fps} FPS</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-[9px] font-mono text-emerald-300 bg-black/55 px-1.5 py-0.5 rounded">${cam.peopleVisible} obj</span>
+                  <span class="text-[9px] text-slate-300 bg-black/55 px-1 rounded opacity-0 group-hover:opacity-100 transition">Expand</span>
+                </div>
+              </div>
+              <div class="px-2.5 py-2 flex items-center justify-between gap-1">
+                <span class="text-[11px] font-medium truncate">${cam.name}</span>
+                <span class="text-[9px] text-slate-400 shrink-0">${cam.type === 'DVR Channel' ? 'DVR' : cam.type}</span>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      const recentEvents = state.events.slice(0, 3);
+
+      return `
+        <!-- Security Mode & Live Occupancy -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>Occupancy</span>
+              <i data-lucide="users" class="w-3.5 h-3.5 text-indigo-400"></i>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-2xl font-bold tracking-tight">${state.occupancy}</span>
+              <span class="text-[11px] text-slate-400">in store</span>
+            </div>
+            <div class="mt-2 flex gap-1.5">
+              <button id="simEntryBtn" class="flex-1 py-1 rounded-md bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">+ Entry</button>
+              <button id="simExitBtn" class="flex-1 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[10px] font-semibold">- Exit</button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+              <span>Security Mode</span>
+              <i data-lucide="shield" class="w-3.5 h-3.5 ${state.securityMode === 'ARMED' ? 'text-rose-400' : state.securityMode === 'NIGHT' ? 'text-amber-400' : 'text-emerald-400'}"></i>
+            </div>
+            <div class="grid grid-cols-3 bg-slate-950 rounded-lg p-0.5 gap-0.5 border border-slate-800">
+              <button data-mode="DISARMED" class="mode-btn py-1.5 rounded-md text-[9px] font-semibold transition ${modeBtnClass('DISARMED')}">OFF</button>
+              <button data-mode="NIGHT" class="mode-btn py-1.5 rounded-md text-[9px] font-semibold transition ${modeBtnClass('NIGHT')}">NIGHT</button>
+              <button data-mode="ARMED" class="mode-btn py-1.5 rounded-md text-[9px] font-semibold transition ${modeBtnClass('ARMED')}">ARM</button>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1.5 truncate">
+              ${state.securityMode === 'DISARMED' ? 'Customer analytics active' : 'Intrusion push alerts ON'}
+            </p>
+          </div>
+        </div>
+
+        <!-- Live CCTV Feeds -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live CCTV Feeds</h2>
+            <span class="text-[10px] text-emerald-400 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> ${state.cameras.filter(c => c.status === 'online').length}/${state.cameras.length} online
+            </span>
+          </div>
+          ${camGridHtml}
+        </div>
+
+        <!-- Recent Activity Strip -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Latest Activity</h2>
+            <button id="goToActivityBtn" class="text-[11px] font-medium text-indigo-400 hover:text-indigo-300">View all</button>
+          </div>
+          <div class="space-y-2">
+            ${recentEvents.map(renderEventCard).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderEventCard(evt) {
+      const badges = {
+        entry: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        completed: 'bg-slate-800 text-slate-300 border-slate-700',
+        registered: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+        intrusion: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+      };
+      return `
+        <div class="rounded-xl bg-slate-900 border border-slate-800 p-3 flex items-center justify-between gap-2.5">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-semibold truncate">${evt.label}</span>
+              <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border ${badges[evt.type] || badges.completed}">${evt.trackId}</span>
+              ${evt.queued ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Queued</span>` : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
+              <span>${evt.cameraName}</span>
+              <span>·</span>
+              <span class="font-mono text-slate-300">${evt.entryTime}${evt.exitTime ? ' → ' + evt.exitTime : ''}</span>
+              <span>·</span>
+              <span>${formatDuration(evt.durationSec)}</span>
+            </div>
+          </div>
+          <button data-play-uuid="${evt.uuid}" class="play-evt-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-300 text-[11px] font-medium flex items-center gap-1">
+            <i data-lucide="play-circle" class="w-3.5 h-3.5"></i> Seek
+          </button>
+        </div>
+      `;
+    }
+
+    function renderActivityView() {
+      const filters = [
+        { id: 'all', label: 'All' },
+        { id: 'entry', label: 'Active' },
+        { id: 'completed', label: 'Visits' },
+        { id: 'registered', label: 'Registered' },
+        { id: 'intrusion', label: 'Intrusion' }
+      ];
+
+      const filtered = state.events.filter(e => {
+        const matchFilter = state.activityFilter === 'all' || e.type === state.activityFilter;
+        const q = state.activitySearch.trim().toLowerCase();
+        const matchSearch = !q || e.label.toLowerCase().includes(q) || e.trackId.toLowerCase().includes(q) || e.cameraName.toLowerCase().includes(q);
+        return matchFilter && matchSearch;
+      });
+
+      return `
+        <div class="space-y-3">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="activitySearchInput" value="${state.activitySearch}" placeholder="Search track ID, camera, or alert..." class="w-full rounded-xl bg-slate-900 border border-slate-800 pl-9 pr-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            ${filters.map(f => `
+              <button data-filter="${f.id}" class="filter-chip px-3 py-1.5 rounded-full text-[11px] font-medium shrink-0 border transition ${state.activityFilter === f.id ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'}">
+                ${f.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="text-[11px] text-slate-400 flex items-center justify-between">
+            <span>${filtered.length} recorded timestamp(s)</span>
+            <span>Tap <strong>Seek</strong> to open DVR footage</span>
+          </div>
+
+          <div class="space-y-2">
+            ${filtered.length ? filtered.map(renderEventCard).join('') : `<div class="rounded-xl bg-slate-900 border border-slate-800 p-6 text-center text-xs text-slate-400">No matching timestamps found.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStatsView() {
+      return `
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+            <span class="text-[11px] text-slate-400">Today's Visitors</span>
+            <div class="text-2xl font-bold mt-1">${state.todayVisitors}</div>
+            <span class="text-[10px] text-emerald-400">Continuous AI tracking</span>
+          </div>
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+            <span class="text-[11px] text-slate-400">Peak Occupancy</span>
+            <div class="text-2xl font-bold mt-1">${state.peakOccupancy}</div>
+            <span class="text-[10px] text-indigo-300">Peak hour: ${state.peakHour}</span>
+          </div>
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+            <span class="text-[11px] text-slate-400">Avg Visit Duration</span>
+            <div class="text-2xl font-bold mt-1">${state.avgDwellMin}m</div>
+            <span class="text-[10px] text-slate-400">Entry-to-exit paired</span>
+          </div>
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+            <span class="text-[11px] text-slate-400">Duplicate Clips</span>
+            <div class="text-2xl font-bold mt-1 text-emerald-400">0</div>
+            <span class="text-[10px] text-slate-400">Central DVR refs only</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold">Hourly Crowd Distribution</h2>
+            <span class="text-[10px] text-slate-400">Today (Dec 25)</span>
+          </div>
+          <div class="relative h-56 w-full">
+            <canvas id="crowdChart"></canvas>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-2 text-xs">
+          <h2 class="font-semibold">Storage & Bandwidth Summary</h2>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Edge AI Processing</span>
+            <span class="font-medium text-emerald-300">Local (Shop LAN)</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Metadata Sync Rate</span>
+            <span class="font-mono text-slate-200">~1.2 KB / event</span>
+          </div>
+          <div class="flex justify-between py-1">
+            <span class="text-slate-400">Central Recording Retention</span>
+            <span class="font-medium text-slate-200">28 days FIFO</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAlertsView() {
+      const sevStyles = {
+        high: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+        medium: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+        info: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300'
+      };
+      return `
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Push Notifications</h2>
+          <div class="flex items-center gap-2">
+            <button id="testPushBtn" class="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-[10px] font-semibold">
+              Test Intrusion Push
+            </button>
+            <button id="markAllReadBtn" class="text-[11px] text-indigo-400 hover:text-indigo-300">Mark read</button>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          ${state.alerts.map(a => `
+            <div class="rounded-xl bg-slate-900 border ${a.read ? 'border-slate-800 opacity-80' : 'border-indigo-500/50'} p-3 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase border ${sevStyles[a.severity] || sevStyles.info}">${a.severity}</span>
+                  <h3 class="text-xs font-semibold truncate">${a.title}</h3>
+                </div>
+                <span class="text-[10px] font-mono text-slate-400 shrink-0">${a.time}</span>
+              </div>
+              <p class="text-[11px] text-slate-400">${a.detail}</p>
+              ${a.eventUuid ? `
+                <button data-play-uuid="${a.eventUuid}" class="play-evt-btn text-[11px] font-medium text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
+                  <i data-lucide="play-circle" class="w-3.5 h-3.5"></i> Jump to original recording
+                </button>
+              ` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderCamerasView() {
+      return `
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Connected Infrastructure</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Isolated VLAN · Outbound WireGuard tunnel</p>
+          </div>
+          <button id="openAddCamBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Camera
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          ${state.cameras.map(cam => `
+            <div class="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2 h-2 rounded-full ${cam.status === 'online' ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                  <span class="text-xs font-semibold truncate">${cam.name}</span>
+                </div>
+                <span class="text-[10px] font-medium px-2 py-0.5 rounded-full ${cam.status === 'online' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'} capitalize">${cam.status}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-y-1 text-[11px] text-slate-400">
+                <span>Type: <strong class="text-slate-200">${cam.type}</strong></span>
+                <span>Channel: <strong class="text-slate-200">${cam.channel}</strong></span>
+                <span class="truncate col-span-2 font-mono text-[10px]">${cam.host} · ${cam.stream}</span>
+                <span>NTP Drift: <strong class="${Math.abs(cam.clockDriftMs) > 500 ? 'text-amber-300' : 'text-emerald-300'}">${cam.clockDriftMs > 0 ? '+' : ''}${cam.clockDriftMs}ms</strong></span>
+                <span>Rate: <strong class="text-slate-200">${cam.fps} FPS</strong></span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // ---------------------------------------------------------
+    // Playback Modal Logic
+    // ---------------------------------------------------------
+    function openPlayback(uuid) {
+      const evt = state.events.find(e => e.uuid === uuid);
+      if (!evt) return;
+      currentPlaybackEvent = evt;
+      const cam = state.cameras.find(c => c.id === evt.cameraId);
+      const drift = cam ? cam.clockDriftMs : 0;
+
+      document.getElementById('pbSubtitle').textContent = `${evt.cameraName} · ${evt.trackId}`;
+      document.getElementById('pbRefPath').textContent = evt.segmentRef;
+      document.getElementById('pbDrift').textContent = `Drift ${drift >= 0 ? '+' : ''}${drift}ms`;
+      document.getElementById('pbSegStart').textContent = evt.segStart;
+      document.getElementById('pbSegEnd').textContent = evt.segEnd;
+      document.getElementById('pbTargetMarker').textContent = `Target: ${evt.entryTime}`;
+      document.getElementById('pbTimecode').textContent = evt.entryTime;
+      document.getElementById('pbEventCaption').textContent = `${evt.label} · Auto-seeked (-5s pre-roll)`;
+      document.getElementById('pbScrubber').value = evt.offsetPct;
+
+      playbackPlaying = true;
+      updatePlaybackPlayUI();
+      document.getElementById('playbackModal').classList.remove('hidden');
+
+      clearInterval(playbackTimer);
+      playbackTimer = setInterval(() => {
+        if (!playbackPlaying) return;
+        const sc = document.getElementById('pbScrubber');
+        let val = Number(sc.value) + 0.4;
+        if (val > 100) val = evt.offsetPct;
+        sc.value = val;
+      }, 400);
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updatePlaybackPlayUI() {
+      document.getElementById('pbPlayText').textContent = playbackPlaying ? 'Pause' : 'Play';
+      document.getElementById('pbPlayIcon').setAttribute('data-lucide', playbackPlaying ? 'pause' : 'play');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closePlayback() {
+      clearInterval(playbackTimer);
+      document.getElementById('playbackModal').classList.add('hidden');
+    }
+
+    // ---------------------------------------------------------
+    // Render Controller & Listener Binding
+    // ---------------------------------------------------------
+    function renderCurrentTab() {
+      const main = document.getElementById('appMain');
+      if (crowdChartInstance) {
+        crowdChartInstance.destroy();
+        crowdChartInstance = null;
+      }
+
+      if (state.activeTab === 'live') main.innerHTML = renderLiveView();
+      else if (state.activeTab === 'activity') main.innerHTML = renderActivityView();
+      else if (state.activeTab === 'stats') main.innerHTML = renderStatsView();
+      else if (state.activeTab === 'alerts') main.innerHTML = renderAlertsView();
+      else if (state.activeTab === 'cameras') main.innerHTML = renderCamerasView();
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.classList.toggle('text-indigo-400', active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+
+      if (window.lucide) lucide.createIcons();
+      bindViewListeners();
+
+      if (state.activeTab === 'stats') {
+        const canvas = document.getElementById('crowdChart');
+        if (canvas && window.Chart) {
+          crowdChartInstance = new Chart(canvas, {
+            type: 'bar',
+            data: {
+              labels: state.hourlyCrowd.map(h => `${h.hour}:00`),
+              datasets: [{
+                label: 'Occupancy',
+                data: state.hourlyCrowd.map(h => h.count),
+                backgroundColor: state.hourlyCrowd.map(h => h.count === state.peakOccupancy ? '#f43f5e' : '#6366f1'),
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+                y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.12)' } }
+              }
+            }
+          });
+        }
+      }
+    }
+
+    function bindViewListeners() {
+      const simEntry = document.getElementById('simEntryBtn');
+      if (simEntry) simEntry.addEventListener('click', simulateEntry);
+
+      const simExit = document.getElementById('simExitBtn');
+      if (simExit) simExit.addEventListener('click', simulateExit);
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.securityMode = btn.dataset.mode;
+          showToast('Security Mode Updated', `Store armed state set to ${state.securityMode}`, state.securityMode === 'ARMED' ? 'rose' : 'indigo');
+          renderCurrentTab();
+        });
+      });
+
+      document.querySelectorAll('.cam-tile').forEach(tile => {
+        tile.addEventListener('click', () => {
+          state.selectedCamId = tile.dataset.camId;
+          renderCurrentTab();
+        });
+      });
+
+      const collapseBtn = document.getElementById('collapseCamBtn');
+      if (collapseBtn) collapseBtn.addEventListener('click', () => {
+        state.selectedCamId = null;
+        renderCurrentTab();
+      });
+
+      const goActBtn = document.getElementById('goToActivityBtn');
+      if (goActBtn) goActBtn.addEventListener('click', () => {
+        state.activeTab = 'activity';
+        renderCurrentTab();
+      });
+
+      document.querySelectorAll('.play-evt-btn').forEach(btn => {
+        btn.addEventListener('click', () => openPlayback(btn.dataset.playUuid));
+      });
+
+      const searchEl = document.getElementById('activitySearchInput');
+      if (searchEl) searchEl.addEventListener('input', (e) => {
+        state.activitySearch = e.target.value;
+        const pos = e.target.selectionStart;
+        renderCurrentTab();
+        const ref = document.getElementById('activitySearchInput');
+        if (ref) { ref.focus(); ref.setSelectionRange(pos, pos); }
+      });
+
+      document.querySelectorAll('.filter-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          state.activityFilter = chip.dataset.filter;
+          renderCurrentTab();
+        });
+      });
+
+      const testPushBtn = document.getElementById('testPushBtn');
+      if (testPushBtn) testPushBtn.addEventListener('click', () => {
+        const t = nowTimeStr();
+        const evt = {
+          uuid: `evt-${Date.now()}`,
+          trackId: `TRK-${state.nextTrackSeq++}`,
+          cameraId: 'cam-4',
+          cameraName: 'Stockroom Door',
+          type: 'intrusion',
+          label: 'Test Intrusion Alert',
+          entryTime: t,
+          exitTime: null,
+          durationSec: null,
+          confidence: 0.98,
+          segmentRef: 'dvr://ch4/2026-12-25_15-00.mp4',
+          segStart: '15:00:00',
+          segEnd: '16:00:00',
+          offsetPct: 45,
+          expired: false,
+          queued: false
+        };
+        state.events.unshift(evt);
+        state.alerts.unshift({
+          id: `al-${Date.now()}`,
+          severity: 'high',
+          title: 'Simulated Intrusion Push',
+          detail: `Stockroom Door · ${t} · Tap to seek original DVR`,
+          time: t.slice(0, 5),
+          eventUuid: evt.uuid,
+          read: false
+        });
+        updateAlertBadge();
+        showToast('Background Push Simulated', 'Tap Alerts → Jump to original recording', 'rose');
+        renderCurrentTab();
+      });
+
+      const markReadBtn = document.getElementById('markAllReadBtn');
+      if (markReadBtn) markReadBtn.addEventListener('click', () => {
+        state.alerts.forEach(a => a.read = true);
+        updateAlertBadge();
+        renderCurrentTab();
+      });
+
+      const openAddCamBtn = document.getElementById('openAddCamBtn');
+      if (openAddCamBtn) openAddCamBtn.addEventListener('click', () => {
+        document.getElementById('testResultBox').classList.add('hidden');
+        document.getElementById('addCameraModal').classList.remove('hidden');
+      });
+    }
+
+    // Global Persistent Listeners
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        renderCurrentTab();
+      });
+    });
+
+    document.getElementById('toggleNetworkBtn').addEventListener('click', () => {
+      if (state.edgeOnline) {
+        state.edgeOnline = false;
+        updateNetworkUI();
+        showToast('ISP Disconnect Simulated', 'Local AI continues; events queue on edge.', 'amber');
+      } else {
+        syncQueuedEvents();
+      }
+    });
+
+    document.getElementById('reconnectNowBtn').addEventListener('click', syncQueuedEvents);
+    document.getElementById('closePlaybackBtn').addEventListener('click', closePlayback);
+    document.getElementById('pbTogglePlayBtn').addEventListener('click', () => {
+      playbackPlaying = !playbackPlaying;
+      updatePlaybackPlayUI();
+    });
+    document.getElementById('pbJumpTargetBtn').addEventListener('click', () => {
+      if (currentPlaybackEvent) {
+        document.getElementById('pbScrubber').value = currentPlaybackEvent.offsetPct;
+        showToast('Seeked to Timestamp', `Offset positioned 5s before ${currentPlaybackEvent.entryTime}`, 'indigo');
+      }
+    });
+
+    document.getElementById('closeAddCamBtn').addEventListener('click', () => {
+      document.getElementById('addCameraModal').classList.add('hidden');
+    });
+
+    document.getElementById('testCamBtn').addEventListener('click', () => {
+      const box = document.getElementById('testResultBox');
+      const host = document.getElementById('camHostInput').value || '192.168.10.24';
+      const type = document.getElementById('camTypeInput').value;
+      box.className = 'rounded-lg p-2.5 text-[11px] border bg-emerald-500/10 border-emerald-500/40 text-emerald-200';
+      box.innerHTML = `<strong>Handshake OK (Simulated)</strong><br/>${type} reachable at <code>${host}</code> · H.264 stream verified · NTP drift +62ms`;
+    });
+
+    document.getElementById('addCameraForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('camNameInput').value.trim();
+      const type = document.getElementById('camTypeInput').value;
+      const channel = Number(document.getElementById('camChannelInput').value) || 5;
+      const host = document.getElementById('camHostInput').value.trim();
+      const stream = document.getElementById('camProfileInput').value;
+
+      state.cameras.push({
+        id: `cam-${Date.now()}`,
+        name,
+        type,
+        channel,
+        host,
+        stream,
+        status: 'online',
+        clockDriftMs: 62,
+        fps: stream.includes('15 FPS') ? 15 : stream.includes('10 FPS') ? 10 : 8,
+        cssClass: 'cam-aisle',
+        peopleVisible: 1
+      });
+      document.getElementById('addCameraModal').classList.add('hidden');
+      document.getElementById('addCameraForm').reset();
+      showToast('Camera Connected', `${name} added to edge media gateway`, 'emerald');
+      renderCurrentTab();
+    });
+
+    // Live clock update inside expanded feed
+    setInterval(() => {
+      document.querySelectorAll('.live-clock').forEach(el => el.textContent = nowTimeStr());
+    }, 1000);
+
+    // Initial boot
+    updateNetworkUI();
+    updateAlertBadge();
+    renderCurrentTab();
+  </script>
+</body>
+</html>
