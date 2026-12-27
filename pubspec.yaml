@@ -1,7 +1,7 @@
 name: shopguard_ai
-description: ShopGuard AI mobile CCTV companion app.
+description: ShopGuard AI direct RTSP CCTV viewer for Android.
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -9,7 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  webview_flutter: ^4.10.0
+  media_kit: ^1.1.11
+  media_kit_video: ^1.2.5
+  media_kit_libs_android_video: ^1.3.6
+  shared_preferences: ^2.3.5
 
 dev_dependencies:
   flutter_test:
@@ -18,5 +21,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/web/index.html
