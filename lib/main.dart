@@ -334,7 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
               leading: Icon(
                 Icons.videocam,
                 color: cam.rtspUrl.trim().isNotEmpty
-                    ? Colors.emeraldAccent
+                    ? Colors.greenAccent
                     : Colors.white38,
               ),
               title: Text(cam.name),
